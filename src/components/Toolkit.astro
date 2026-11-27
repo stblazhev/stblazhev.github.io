@@ -1,13 +1,13 @@
 ---
 // About page Toolkit, laid out as a bento:
-// - Tools: app-style tiles with real logos (Simple Icons) or a letter tile, and filter chips by
+// - Tools: app-style tiles with real logos (Simple Icons, or the tool's own site), and filter chips by
 //   category. Hover is deliberately calm and never moves the tile (a moving tile slips out from
 //   under the cursor and flickers): a brand-coloured border and a slightly bigger logo.
 // - Methods: icon tiles whose icons draw themselves in (chips on phones, to stay short).
 // - iGaming domain: icon chips. Languages: a CEFR scale (A1-C2) that fills in.
 // Everything appears with a short stagger when the section scrolls into view.
 import { site } from '../data/site';
-import { logos, type LogoKey } from '../data/logos';
+import { logos, art, type LogoKey, type ArtKey } from '../data/logos';
 
 type Cat = 'design' | 'testing' | 'analytics' | 'workflow';
 const CATS: { id: Cat; label: string }[] = [
@@ -17,16 +17,17 @@ const CATS: { id: Cat; label: string }[] = [
   { id: 'workflow', label: 'Workflow' },
 ];
 
-// Category and logo per tool. Tools without a Simple Icons logo get a two-letter tile.
-const TOOL: Record<string, { cat: Cat; logo?: LogoKey; mono?: string; full?: string }> = {
+// Category and logo per tool: `logo` is a Simple Icons logo, `art` a logo from the tool's own
+// site. A tool with neither gets a two-letter tile.
+const TOOL: Record<string, { cat: Cat; logo?: LogoKey; art?: ArtKey; mono?: string; full?: string }> = {
   Figma: { cat: 'design', logo: 'figma' },
   Framer: { cat: 'design', logo: 'framer' },
-  Useberry: { cat: 'testing', mono: 'Ub' },
-  UXtweak: { cat: 'testing', mono: 'Ut' },
-  Uxia: { cat: 'testing', mono: 'Ux' },
+  Useberry: { cat: 'testing', art: 'useberry' },
+  UXtweak: { cat: 'testing', art: 'uxtweak' },
+  Uxia: { cat: 'testing', art: 'uxia' },
   GA4: { cat: 'analytics', logo: 'googleanalytics', full: 'Google Analytics 4' },
-  Amplitude: { cat: 'analytics', mono: 'Am' },
-  'Microsoft Clarity': { cat: 'analytics', mono: 'Cl' },
+  Amplitude: { cat: 'analytics', art: 'amplitude' },
+  'Microsoft Clarity': { cat: 'analytics', art: 'clarity' },
   Claude: { cat: 'workflow', logo: 'claude' },
   Confluence: { cat: 'workflow', logo: 'confluence' },
   Jira: { cat: 'workflow', logo: 'jira' },
@@ -36,7 +37,14 @@ const TOOL: Record<string, { cat: Cat; logo?: LogoKey; mono?: string; full?: str
 const tools = site.tools.map((name) => {
   const t = TOOL[name] ?? { cat: 'workflow' as Cat, mono: name.slice(0, 2) };
   const logo = t.logo ? logos[t.logo] : undefined;
-  return { name, ...t, logo, catLabel: CATS.find((c) => c.id === t.cat)!.label };
+  const pic = t.art ? art[t.art] : undefined;
+  // Full-colour logos in a very dark brand colour (Amplitude's navy) need a light backing in dark mode
+  const lum = (h: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const deep = Boolean(pic?.svg && lum(pic.hex) < 0.12);
+  return { name, ...t, logo, pic, deep, hex: logo?.hex ?? pic?.hex, catLabel: CATS.find((c) => c.id === t.cat)!.label };
 });
 const counts = Object.fromEntries(CATS.map((c) => [c.id, tools.filter((t) => t.cat === c.id).length]));
 
@@ -90,10 +98,17 @@ const languages = site.languages.map((l) => {
     </div>
     <ul class="tk-grid">
       {tools.map((t, i) => (
-        <li class="tk-tool" data-cat={t.cat} style={`--i:${i};${t.logo ? `--b:${t.logo.hex}` : ''}`} title={t.full}>
-          <span class:list={['tk-ico', { mono: !t.logo, dark: t.logo?.dark }]} data-cat={t.cat} aria-hidden="true">
+        <li class="tk-tool" data-cat={t.cat} style={`--i:${i};${t.hex ? `--b:${t.hex}` : ''}`} title={t.full}>
+          <span class:list={['tk-ico', { mono: !t.logo && !t.pic, dark: t.logo?.dark, art: t.pic, fill: t.pic?.fill, deep: t.deep }]} data-cat={t.cat} aria-hidden="true">
             {t.logo ? (
               <svg viewBox="0 0 24 24"><path d={t.logo.d} /></svg>
+            ) : t.pic?.svg ? (
+              <svg viewBox={t.pic.svg.viewBox} set:html={t.pic.svg.body} />
+            ) : t.pic?.img ? (
+              <>
+                <img class:list={[{ 'on-light': t.pic.imgDark }]} src={t.pic.img} alt="" width="48" height="48" loading="lazy" />
+                {t.pic.imgDark && <img class="on-dark" src={t.pic.imgDark} alt="" width="48" height="48" loading="lazy" />}
+              </>
             ) : (
               <b>{t.mono}</b>
             )}
@@ -352,6 +367,35 @@ const languages = site.languages.map((l) => {
     height: 26px;
     fill: currentColor;
   }
+  /* Logos from the tools' own sites: full colour, drawn as they are */
+  .tk-ico.art svg {
+    fill: initial;
+  }
+  .tk-ico img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+  .tk-ico.fill {
+    overflow: hidden;
+    background: none;
+  }
+  .tk-ico.fill img {
+    width: 100%;
+    height: 100%;
+  }
+  .tk-ico .on-dark {
+    display: none;
+  }
+  :global(:root[data-theme='dark']) .tk-ico.deep {
+    background: color-mix(in srgb, var(--b) 10%, #eef0ff);
+  }
+  :global(:root[data-theme='dark']) .tk-ico .on-light {
+    display: none;
+  }
+  :global(:root[data-theme='dark']) .tk-ico .on-dark {
+    display: block;
+  }
   /* Near-black logos (GitHub, Notion, Confluence) follow the text colour, so they work in dark mode */
   .tk-ico.dark {
     color: var(--fg-strong);
@@ -404,7 +448,7 @@ const languages = site.languages.map((l) => {
     color: var(--fg-4);
   }
   /* Brand colours that are too dark on the dark theme get lifted toward white */
-  :global(:root[data-theme='dark']) .tk-ico:not(.dark):not(.mono) {
+  :global(:root[data-theme='dark']) .tk-ico:not(.dark):not(.mono):not(.fill):not(.deep) {
     color: color-mix(in srgb, var(--b) 70%, #fff);
     background: color-mix(in srgb, var(--b) 18%, var(--card));
   }
@@ -660,6 +704,10 @@ const languages = site.languages.map((l) => {
     .tk-ico svg {
       width: 20px;
       height: 20px;
+    }
+    .tk-ico img {
+      width: 22px;
+      height: 22px;
     }
     .tk-ico.mono {
       font-size: 14px;
